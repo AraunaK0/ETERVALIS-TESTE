@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Painel de Acompanhamento - Etervalis</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+      html,body,#map { height: 100%; margin: 0; }
+      .info { position: absolute; left: 10px; top: 10px; z-index: 1000; background: rgba(255,255,255,0.95); padding:12px;border-radius:8px;box-shadow:0 2px 8px rgba(0,0,0,.1);font-family:Arial, sans-serif }
+      .status-active { color: #d9534f; font-weight:600 }
+      .status-ended { color: #5cb85c; font-weight:600 }
+    </style>
+  </head>
+  <body>
+    <div id="map"></div>
+    <div class="info">
+      <div><strong>Painel de acompanhamento</strong></div>
+      <div id="victim">Vítima: —</div>
+      <div>Última atualização: <span id="last">—</span></div>
+      <div>Status: <span id="status" class="status-active">—</span></div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+      const params = new URLSearchParams(location.search);
+      const token = params.get('token') || 'default';
+      const wsHost = params.get('ws') || 'ws://'+location.hostname+':6789';
+
+      const map = L.map('map').setView([-23.55, -46.63], 13);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
+
+      let marker = null;
+
+      function setLocation(lat, lng) {
+        if (!marker) marker = L.marker([lat, lng]).addTo(map);
+        else marker.setLatLng([lat, lng]);
+        map.setView([lat, lng], 15);
+      }
+
+      function setStatus(text, active=true) {
+        const s = document.getElementById('status');
+        s.textContent = text;
+        s.className = active ? 'status-active' : 'status-ended';
+      }
+
+      function setLast(ts) {
+        document.getElementById('last').textContent = ts;
+      }
+
+      function setVictim(name) {
+        document.getElementById('victim').textContent = 'Vítima: '+name;
+      }
+
+      const ws = new WebSocket(wsHost);
+      ws.addEventListener('open', () => {
+        ws.send(JSON.stringify({ action: 'subscribe', token }));
+      });
+
+      ws.addEventListener('message', (ev) => {
+        try {
+          const msg = JSON.parse(ev.data);
+          if (msg.type === 'update' && msg.payload) {
+            const p = msg.payload;
+            if (p.user) setVictim(p.user);
+            if (p.latitude && p.longitude) setLocation(p.latitude, p.longitude);
+            if (p.timestamp) setLast(p.timestamp);
+            if (p.status) setStatus(p.status, p.status === 'active');
+          }
+        } catch(e) { }
+      });
+    </script>
+  </body>
+</html>
